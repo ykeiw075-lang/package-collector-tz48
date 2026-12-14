@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.db
+*.db-journal
+.env
+.venv/
+project_v1_frozen/
+project_v1_backup.db
