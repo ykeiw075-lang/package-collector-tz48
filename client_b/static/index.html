@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>B — Упаковка пакетов</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>B · Упаковка пакетов</h1>
+    <div id="server-status">сервер: ?</div>
+  </header>
+
+  <section id="screen-b1">
+    <h2>B1 · План передачи</h2>
+    <div class="filters">
+      <label>Отправка: <input id="f-shipment" placeholder="S1"></label>
+      <label>Статус:
+        <select id="f-status">
+          <option value="">— все —</option>
+          <option value="prepared">prepared</option>
+          <option value="sent">sent</option>
+          <option value="confirmed">confirmed</option>
+          <option value="cancelled">cancelled</option>
+        </select>
+      </label>
+      <button id="btn-search">Найти</button>
+      <button id="btn-reset">Сбросить</button>
+      <span id="match-count"></span>
+    </div>
+
+    <table id="table-cases">
+      <thead>
+        <tr>
+          <th>Дело</th><th>Отправка</th><th>Адресат</th>
+          <th>План</th><th>Статус</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+
+    <div class="pager">
+      <button id="btn-prev">←</button>
+      <span id="page-info">стр. 1</span>
+      <button id="btn-next">→</button>
+    </div>
+  </section>
+
+  <section id="screen-b2" hidden>
+    <h2>B2 · Разбор заявки</h2>
+    <button id="btn-back">← назад к плану</button>
+    <div id="b2-content"></div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
