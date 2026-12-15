@@ -37,6 +37,11 @@ class ReceiptIn(BaseModel):
     result: str
     reason: Optional[str] = None
 
+class CaseUpdateIn(BaseModel):
+    command_id: str
+    author: str
+    recipient: str
+    files: Optional[list[dict]] = None
 
 @app.get("/api/ping")
 def ping():
@@ -200,3 +205,87 @@ def history(object_type: str, object_id: int):
     ]
     conn.close()
     return {"items": rows}
+
+@app.put("/api/cases/{shipment_id}")
+def update_case(shipment_id: int, body: CaseUpdateIn):
+    conn = get_conn()
+    row = conn.execute("SELECT result FROM command WHERE id=?", (body.command_id,)).fetchone()
+    if row:
+        conn.close()
+        return json.loads(row["result"])
+
+    ship = conn.execute("SELECT * FROM shipment WHERE id=?", (shipment_id,)).fetchone()
+    if not ship:
+        conn.close()
+        raise HTTPException(404, "Отправка не найдена")
+
+    # проверяем: есть ли уже пакеты по этой отправке
+    pkg_count = conn.execute(
+        "SELECT COUNT(*) FROM package pk JOIN plan p ON p.id=pk.plan_id WHERE p.shipment_id=?",
+        (shipment_id,)
+    ).fetchone()[0]
+    confirmed = conn.execute(
+        "SELECT COUNT(*) FROM package pk JOIN plan p ON p.id=pk.plan_id "
+        "WHERE p.shipment_id=? AND pk.status='confirmed'", (shipment_id,)
+    ).fetchone()[0]
+    if confirmed > 0:
+        conn.close()
+        raise HTTPException(400, "Нельзя менять содержимое: есть подтверждённые пакеты")
+
+    # валидация файлов, если переданы
+    new_files = None
+    if body.files is not None:
+        if pkg_count > 0:
+            conn.close()
+            raise HTTPException(400, "Пакеты уже сформированы — менять состав файлов нельзя")
+        if not isinstance(body.files, list) or len(body.files) == 0:
+            conn.close()
+            raise HTTPException(400, "Список файлов пуст")
+        seen = set()
+        new_files = []
+        for i, f in enumerate(body.files, start=1):
+            code = str(f.get("code", "")).strip()
+            if not code:
+                conn.close()
+                raise HTTPException(400, f"Строка {i}: пустой код файла")
+            if code in seen:
+                conn.close()
+                raise HTTPException(400, f"Повтор кода файла внутри отправки: {code}")
+            seen.add(code)
+            try:
+                size = int(f.get("size_mb"))
+                pos = int(f.get("position", i))
+            except Exception:
+                conn.close()
+                raise HTTPException(400, f"Файл {code}: размер и позиция должны быть числами")
+            if size <= 0:
+                conn.close()
+                raise HTTPException(400, f"Файл {code}: объём должен быть положительным")
+            if pos < 1:
+                conn.close()
+                raise HTTPException(400, f"Файл {code}: позиция должна быть >= 1")
+            new_files.append({"code": code, "size_mb": size, "position": pos})
+
+    conn.execute("UPDATE shipment SET recipient=? WHERE id=?", (body.recipient, shipment_id))
+    if new_files is not None:
+        conn.execute("DELETE FROM file WHERE shipment_id=?", (shipment_id,))
+        for f in new_files:
+            conn.execute(
+                "INSERT INTO file(shipment_id, code, size_mb, position) VALUES (?,?,?,?)",
+                (shipment_id, f["code"], f["size_mb"], f["position"])
+            )
+
+    conn.execute(
+        "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, command_id)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (now_iso(), body.author, "shipment", shipment_id,
+         ship["recipient"], body.recipient, body.command_id)
+    )
+    result = {"caseId": shipment_id, "recipient": body.recipient, "updated": True}
+    conn.execute(
+        "INSERT INTO command(id, kind, payload, result) VALUES (?,?,?,?)",
+        (body.command_id, "update_case", json.dumps(body.model_dump()), json.dumps(result))
+    )
+    conn.commit()
+    conn.close()
+    return result
