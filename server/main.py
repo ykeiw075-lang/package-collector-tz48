@@ -1,4 +1,4 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from datetime import datetime, timezone
@@ -398,3 +398,120 @@ def pack_apply(plan_id: int, body: PackApplyIn):
     conn.commit()
     conn.close()
     return result
+
+def _log_import(conn, filename, author, accepted, skipped, reason):
+    conn.execute(
+        "INSERT INTO import_log(filename, author, accepted, skipped, reason, moment) "
+        "VALUES (?,?,?,?,?,?)",
+        (filename or "unknown.csv", author, accepted, skipped, reason, now_iso())
+    )
+
+
+@app.post("/api/import-csv/{shipment_code}")
+async def import_csv(
+    shipment_code: str,
+    file: UploadFile = File(...),
+    author: str = "coordinator",
+    preview: bool = True,
+):
+    raw = await file.read()
+    filename = file.filename or "upload.csv"
+    try:
+        text = raw.decode("utf-8")
+    except Exception:
+        conn = get_conn()
+        _log_import(conn, filename, author, 0, 0, "Файл не в UTF-8")
+        conn.commit(); conn.close()
+        raise HTTPException(400, "Файл должен быть в кодировке UTF-8")
+
+    lines = text.splitlines()
+    conn = get_conn()
+
+    def fail(msg):
+        _log_import(conn, filename, author, 0, 0, msg)
+        conn.commit(); conn.close()
+        raise HTTPException(400, msg)
+
+    if not lines:
+        fail("Пустой файл")
+    if lines[0].strip() != "file;size_mb;position":
+        fail("Неверный заголовок CSV. Ожидалось: file;size_mb;position")
+
+    shipment = conn.execute("SELECT id FROM shipment WHERE code=?", (shipment_code,)).fetchone()
+    if not shipment:
+        fail(f"Отправка {shipment_code} не найдена")
+
+    parsed = []
+    for i, line in enumerate(lines[1:], start=2):
+        if line.strip() == "":
+            continue
+        parts = line.split(";")
+        if len(parts) != 3:
+            fail(f"Строка {i}: ожидалось 3 поля через ';'")
+        code = parts[0].strip()
+        if not code:
+            fail(f"Строка {i}, поле file: пустой код файла")
+        try:
+            size = int(parts[1].strip())
+            pos = int(parts[2].strip())
+        except ValueError:
+            fail(f"Строка {i}: size_mb и position должны быть целыми числами")
+        if size <= 0:
+            fail(f"Строка {i}, поле size_mb: объём должен быть положительным")
+        if pos < 1:
+            fail(f"Строка {i}, поле position: позиция должна быть >= 1")
+        parsed.append((code, size, pos))
+
+    if not parsed:
+        fail("В файле нет строк с данными")
+
+    seen = set()
+    for code, _, _ in parsed:
+        if code in seen:
+            fail(f"Повтор кода файла внутри CSV: {code}")
+        seen.add(code)
+
+    if not preview and author != "coordinator":
+        fail("Подтверждать импорт может только Координатор доставки")
+
+    to_insert = []
+    skipped = 0
+    for code, size, pos in parsed:
+        existing = conn.execute(
+            "SELECT id, size_mb, position FROM file WHERE shipment_id=? AND code=?",
+            (shipment["id"], code)
+        ).fetchone()
+        if existing:
+            if existing["size_mb"] == size and existing["position"] == pos:
+                skipped += 1
+                continue
+            fail(
+                f"Конфликт ключа (отправка {shipment_code}, файл {code}): "
+                f"в базе {existing['size_mb']} МБ поз.{existing['position']}, "
+                f"в файле {size} МБ поз.{pos}. Перезапись запрещена."
+            )
+        to_insert.append((code, size, pos))
+
+    if preview:
+        _log_import(conn, filename, author, len(to_insert), skipped, "preview")
+        conn.commit(); conn.close()
+        return {
+            "preview": True,
+            "accepted": len(to_insert),
+            "skipped": skipped,
+            "rows": [{"file": c, "size_mb": s, "position": p} for c, s, p in parsed],
+        }
+
+    for code, size, pos in to_insert:
+        conn.execute(
+            "INSERT INTO file(shipment_id, code, size_mb, position) VALUES (?,?,?,?)",
+            (shipment["id"], code, size, pos)
+        )
+    conn.execute(
+        "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, command_id)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (now_iso(), author, "shipment", shipment["id"], None, "import", f"csv-{now_iso()}")
+    )
+    _log_import(conn, filename, author, len(to_insert), skipped, None)
+    conn.commit(); conn.close()
+    return {"preview": False, "accepted": len(to_insert), "skipped": skipped}
