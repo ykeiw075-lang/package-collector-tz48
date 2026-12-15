@@ -11,6 +11,12 @@
     <div id="server-status">сервер: ?</div>
   </header>
 
+  <nav class="topnav">
+    <button id="nav-b1">B1 · План</button>
+    <button id="nav-b3">B3 · Проверка и проведение</button>
+  </nav>
+
+  <!-- B1 -->
   <section id="screen-b1">
     <h2>B1 · План передачи</h2>
     <div class="filters">
@@ -31,10 +37,7 @@
 
     <table id="table-cases">
       <thead>
-        <tr>
-          <th>Дело</th><th>Отправка</th><th>Адресат</th>
-          <th>План</th><th>Статус</th>
-        </tr>
+        <tr><th>Дело</th><th>Отправка</th><th>Адресат</th><th>План</th><th>Статус</th></tr>
       </thead>
       <tbody></tbody>
     </table>
@@ -46,10 +49,83 @@
     </div>
   </section>
 
+  <!-- B2 -->
   <section id="screen-b2" hidden>
     <h2>B2 · Разбор заявки</h2>
     <button id="btn-back">← назад к плану</button>
+    <button id="btn-open-b3">Проверка / упаковка → B3</button>
+    <button id="btn-open-b4">История → B4</button>
     <div id="b2-content"></div>
+  </section>
+
+  <!-- B3 -->
+  <section id="screen-b3" hidden>
+    <h2>B3 · Проверка и проведение</h2>
+    <button id="btn-b3-back">← к плану</button>
+
+    <div class="panel">
+      <h3>1. Создать / изменить отправку</h3>
+      <form id="form-case">
+        <label>ID для изменения (пусто = новая): <input name="id" type="number" placeholder=""></label>
+        <label>Код отправки * <input name="shipment" placeholder="S3" required></label>
+        <label>Адресат * <input name="recipient" placeholder="U3" required></label>
+        <label>Файлы (код:размер через запятую) *
+          <input name="files" placeholder="F1:6, F2:4" required>
+          <span class="unit">МБ</span>
+        </label>
+        <div class="error" id="err-case"></div>
+        <button type="submit">Создать / обновить</button>
+        <button type="button" id="btn-case-cancel">Отмена</button>
+      </form>
+    </div>
+
+    <div class="panel">
+      <h3>2. Импорт состава из CSV (Ф-08)</h3>
+      <label>Отправка для импорта * <input id="csv-shipment" value="S2"></label>
+      <label>Профиль:
+        <select id="csv-author">
+          <option value="secretary">Секретарь</option>
+          <option value="coordinator">Координатор доставки</option>
+        </select>
+      </label>
+      <input type="file" id="csv-file" accept=".csv">
+      <div>
+        <button id="btn-csv-preview">Предпросмотр</button>
+        <button id="btn-csv-confirm" disabled>Подтвердить импорт (Координатор)</button>
+      </div>
+      <div class="error" id="csv-msg"></div>
+      <table id="csv-preview-table" class="small-table">
+        <thead><tr><th>Файл</th><th>МБ</th><th>Позиция</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <h3>3. Упаковка плана (Ф-03)</h3>
+      <label>ID плана * <input id="pack-plan-id" type="number" placeholder="1"></label>
+      <div>
+        <button id="btn-pack-preview">Рассчитать (без изменения БД)</button>
+        <button id="btn-pack-apply">Провести упаковку</button>
+      </div>
+      <div class="error" id="pack-msg"></div>
+      <div id="pack-preview"></div>
+    </div>
+  </section>
+
+  <!-- B4 -->
+  <section id="screen-b4" hidden>
+    <h2>B4 · История операции</h2>
+    <button id="btn-b4-back">← назад</button>
+    <label>Тип объекта:
+      <select id="hist-type">
+        <option value="shipment">shipment</option>
+        <option value="plan">plan</option>
+        <option value="package">package</option>
+      </select>
+    </label>
+    <label>ID объекта: <input id="hist-id" type="number" placeholder="1"></label>
+    <button id="btn-hist-load">Загрузить историю</button>
+    <div id="hist-content"></div>
   </section>
 
   <script src="app.js"></script>
