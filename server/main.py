@@ -289,3 +289,112 @@ def update_case(shipment_id: int, body: CaseUpdateIn):
     conn.commit()
     conn.close()
     return result
+
+def _build_preview(conn, plan_id):
+    plan = conn.execute("SELECT * FROM plan WHERE id=?", (plan_id,)).fetchone()
+    if not plan:
+        return None, "План не найден"
+    files = conn.execute(
+        "SELECT id, code, size_mb, position FROM file WHERE shipment_id=? ORDER BY position, id",
+        (plan["shipment_id"],)
+    ).fetchall()
+    sizes = [f["size_mb"] for f in files]
+    from packer.packer import pack_v1
+    res = pack_v1(sizes)
+    if not res["ok"]:
+        return None, res["reason"]
+
+    packages = []
+    idx = 0
+    for i, p_sizes in enumerate(res["packages"], start=1):
+        p_files = files[idx:idx + len(p_sizes)]
+        idx += len(p_sizes)
+        total = sum(p_sizes)
+        packages.append({
+            "index": i,
+            "suggest_code": f"P{plan_id}-{i}",
+            "total_mb": total,
+            "free_mb": 10 - total,
+            "files": [dict(f) for f in p_files],
+        })
+    return {"ok": True, "planId": plan_id, "algorithm": "v1", "packages": packages}, None
+
+
+@app.post("/api/plans/{plan_id}/pack-preview")
+def pack_preview(plan_id: int):
+    conn = get_conn()
+    data, err = _build_preview(conn, plan_id)
+    conn.close()
+    if err:
+        raise HTTPException(400, err)
+    return data
+
+
+class PackApplyIn(BaseModel):
+    command_id: str
+    author: str
+    expected_package_count: int = 0
+
+
+@app.post("/api/plans/{plan_id}/pack-apply")
+def pack_apply(plan_id: int, body: PackApplyIn):
+    conn = get_conn()
+    row = conn.execute("SELECT result FROM command WHERE id=?", (body.command_id,)).fetchone()
+    if row:
+        conn.close()
+        return json.loads(row["result"])
+
+    plan = conn.execute("SELECT * FROM plan WHERE id=?", (plan_id,)).fetchone()
+    if not plan:
+        conn.close()
+        raise HTTPException(404, "План не найден")
+
+    current_count = conn.execute(
+        "SELECT COUNT(*) FROM package WHERE plan_id=?", (plan_id,)
+    ).fetchone()[0]
+    if current_count != body.expected_package_count or current_count > 0:
+        conn.close()
+        raise HTTPException(
+            409,
+            f"Состояние изменилось: пакетов уже {current_count}. Обновите данные и повторите."
+        )
+
+    data, err = _build_preview(conn, plan_id)
+    if err:
+        conn.close()
+        raise HTTPException(400, err)
+
+    created = []
+    for p in data["packages"]:
+        cur = conn.execute(
+            "INSERT INTO package(code, plan_id, status) VALUES (?,?,?)",
+            (p["suggest_code"], plan_id, "sent")
+        )
+        pkg_id = cur.lastrowid
+        for pos, f in enumerate(p["files"], start=1):
+            conn.execute(
+                "INSERT INTO package_item(package_id, file_id, position) VALUES (?,?,?)",
+                (pkg_id, f["id"], pos)
+            )
+        conn.execute(
+            "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, command_id)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (now_iso(), body.author, "package", pkg_id, None, "sent", body.command_id)
+        )
+        created.append({"id": pkg_id, "code": p["suggest_code"], "total_mb": p["total_mb"]})
+
+    conn.execute("UPDATE plan SET state='sent' WHERE id=?", (plan_id,))
+    conn.execute(
+        "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, command_id)"
+        " VALUES (?,?,?,?,?,?,?)",
+        (now_iso(), body.author, "plan", plan_id, plan["state"], "sent", body.command_id)
+    )
+
+    result = {"planId": plan_id, "packages": created}
+    conn.execute(
+        "INSERT INTO command(id, kind, payload, result) VALUES (?,?,?,?)",
+        (body.command_id, "pack_apply", json.dumps(body.model_dump()), json.dumps(result))
+    )
+    conn.commit()
+    conn.close()
+    return result
