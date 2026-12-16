@@ -515,3 +515,23 @@ async def import_csv(
     _log_import(conn, filename, author, len(to_insert), skipped, None)
     conn.commit(); conn.close()
     return {"preview": False, "accepted": len(to_insert), "skipped": skipped}
+
+@app.get("/api/packages/{package_id}/items")
+def package_items(package_id: int):
+    conn = get_conn()
+    pkg = conn.execute("SELECT id, code, status, plan_id FROM package WHERE id=?", (package_id,)).fetchone()
+    if not pkg:
+        conn.close()
+        raise HTTPException(404, "Пакет не найден")
+    rows = conn.execute("""
+        SELECT f.id AS file_id, f.code, f.size_mb, pi.position
+        FROM package_item pi
+        JOIN file f ON f.id = pi.file_id
+        WHERE pi.package_id = ?
+        ORDER BY pi.position, f.id
+    """, (package_id,)).fetchall()
+    conn.close()
+    return {
+        "package": dict(pkg),
+        "items": [dict(r) for r in rows]
+    }
