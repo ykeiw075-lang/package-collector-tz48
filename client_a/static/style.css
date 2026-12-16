@@ -1,0 +1,10 @@
+body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #f7f7f9; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0; font-size: 1.4rem; }
+h2 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
+.card { border: 1px solid #ccc; padding: .6rem; margin: .5rem 0; background: #fff; }
+button { padding: .35rem .7rem; cursor: pointer; }
+.file-row { display: flex; gap: .5rem; align-items: center; margin: .25rem 0; }
+.file-row input { width: 100px; }
+.error { color: #b00020; font-size: .85rem; margin: .3rem 0; }
+#server-status { font-size: .85rem; color: #555; }

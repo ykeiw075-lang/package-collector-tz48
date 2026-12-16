@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>A — Кабинет отправки</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>A · Кабинет отправки</h1>
+    <div id="server-status">сервер: ?</div>
+  </header>
+
+  <section id="screen-a1">
+    <h2>A1 · Вложения</h2>
+    <div class="card">
+      <label>Код отправки * <input id="a-shipment" value="S3"></label>
+      <label>Адресат * <input id="a-recipient" value="U3"></label>
+
+      <h3>Список файлов (порядок важен)</h3>
+      <div id="a-files"></div>
+      <button id="a-add">+ Добавить файл</button>
+
+      <h3>A2 · Редактор порядка</h3>
+      <p>Кнопки ↑ ↓ меняют порядок обработки.</p>
+
+      <div class="error" id="a-msg"></div>
+      <button id="a-send">Отправить в B</button>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
