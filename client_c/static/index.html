@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>C — Приёмный терминал</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>C · Приёмный терминал</h1>
+    <div id="server-status">сервер: ?</div>
+  </header>
+
+  <section id="screen-c1">
+    <h2>C1 · Входящие пакеты</h2>
+    <table id="table-packages">
+      <thead>
+        <tr><th>ID</th><th>Код пакета</th><th>Статус</th><th>Файлов</th><th>МБ</th></tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section id="screen-c2" hidden>
+    <h2>C2 · Сверка состава</h2>
+    <button id="btn-back2">← назад к пакетам</button>
+    <div id="c2-header"></div>
+
+    <div class="card">
+      <h3>Ожидаемый состав (из плана B)</h3>
+      <table id="table-expected">
+        <thead><tr><th>Код файла</th><th>Размер, МБ</th><th>Позиция</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Фактически получено</h3>
+      <p>Формат: <code>F1:6, F2:4</code> (коды и размеры через запятую).</p>
+      <label>Фактические файлы:
+        <input id="actual-files" placeholder="F1:6, F2:4" style="width: 300px;">
+      </label>
+      <button id="btn-check">Сверить</button>
+      <div id="compare-result"></div>
+    </div>
+
+    <div class="card">
+      <h3>Решение по пакету</h3>
+      <div>
+        <button id="btn-accept">Принять (положительная квитанция)</button>
+        <button id="btn-reject">Отправить отрицательную квитанцию</button>
+      </div>
+      <div class="error" id="c2-msg"></div>
+    </div>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>

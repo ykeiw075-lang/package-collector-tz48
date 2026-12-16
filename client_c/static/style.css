@@ -1,0 +1,14 @@
+body { font-family: system-ui, sans-serif; margin: 0; padding: 1rem; background: #f7f7f9; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h1 { margin: 0; font-size: 1.4rem; }
+h2 { font-size: 1.1rem; margin: 1rem 0 .5rem; }
+table { width: 100%; border-collapse: collapse; background: #fff; }
+th, td { padding: .4rem .6rem; border-bottom: 1px solid #e2e2e8; text-align: left; }
+tr:hover { background: #f0f7ff; cursor: pointer; }
+button { padding: .35rem .7rem; cursor: pointer; }
+.card { border: 1px solid #ccc; padding: .6rem; margin: .5rem 0; background: #fff; }
+.expected { color: #1a5e20; }
+.extra { color: #b00020; font-weight: bold; }
+.missing { color: #b00020; font-weight: bold; }
+.error { color: #b00020; font-size: .85rem; margin: .3rem 0; }
+#server-status { font-size: .85rem; color: #555; }
