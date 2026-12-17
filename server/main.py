@@ -535,3 +535,119 @@ def package_items(package_id: int):
         "package": dict(pkg),
         "items": [dict(r) for r in rows]
     }
+    if pkg["status"] == "cancelled":
+        conn.execute(
+            "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, reason, command_id)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (now_iso(), body.author, "package", pkg["id"],
+             "cancelled", "cancelled", "поздняя квитанция проигнорирована", body.command_id)
+        )
+        conn.commit()
+        conn.close()
+        return {
+            "packageId": pkg["id"],
+            "status": "cancelled",
+            "applied": False,
+            "message": "Пакет погашен после пересборки; поздняя квитанция не применена"
+        }
+def pack_v2(sizes):
+    """V2: каждый файл кладём в первый подходящий пакет по порядку."""
+    if not isinstance(sizes, list) or not sizes:
+        return {"ok": False, "reason": "Список файлов пуст"}
+    for i, s in enumerate(sizes):
+        if not isinstance(s, int) or s <= 0:
+            return {"ok": False, "reason": f"Файл #{i+1}: неверный размер"}
+        if s > PACKAGE_CAPACITY_MB:
+            return {"ok": False, "reason": f"Файл #{i+1}: больше лимита"}
+
+    packages = []
+    for s in sizes:
+        placed = False
+        for p in packages:
+            if sum(p) + s <= PACKAGE_CAPACITY_MB:
+                p.append(s)
+                placed = True
+                break
+        if not placed:
+            packages.append([s])
+    return {"ok": True, "packages": packages, "sizes": [sum(p) for p in packages]}
+@app.post("/api/plans/{plan_id}/rebuild")
+def rebuild_plan(plan_id: int, exclude_file_id: int, author: str = "coordinator"):
+    conn = get_conn()
+    plan = conn.execute("SELECT * FROM plan WHERE id=?", (plan_id,)).fetchone()
+    if not plan:
+        conn.close()
+        raise HTTPException(404, "План не найден")
+
+    in_conf = conn.execute("""
+        SELECT 1 FROM package_item pi
+        JOIN package p ON p.id = pi.package_id
+        WHERE p.plan_id=? AND p.status='confirmed' AND pi.file_id=?
+    """, (plan_id, exclude_file_id)).fetchone()
+    if in_conf:
+        conn.close()
+        raise HTTPException(400, "Нельзя исключить файл из уже подтверждённого пакета")
+
+    files = conn.execute("""
+        SELECT DISTINCT f.id, f.code, f.size_mb, f.position
+        FROM file f
+        JOIN package_item pi ON pi.file_id = f.id
+        JOIN package p ON p.id = pi.package_id
+        WHERE p.plan_id = ? AND p.status != 'confirmed' AND f.id != ?
+        ORDER BY f.position, f.id
+    """, (plan_id, exclude_file_id)).fetchall()
+
+    conn.execute(
+        "UPDATE package SET status='cancelled' WHERE plan_id=? AND status!='confirmed'",
+        (plan_id,)
+    )
+
+    from packer.packer import pack_v2
+    sizes = [f["size_mb"] for f in files]
+    if sizes:
+        res = pack_v2(sizes)
+        if not res["ok"]:
+            conn.close()
+            raise HTTPException(400, res["reason"])
+    else:
+        res = {"packages": []}
+
+    cur = conn.execute(
+        "INSERT INTO plan(shipment_id, number, state, algorithm) VALUES (?,?,?,?)",
+        (plan["shipment_id"], plan["number"] + 1, "sent", "v2")
+    )
+    new_plan_id = cur.lastrowid
+
+    created = []
+    idx = 0
+    for i, p_sizes in enumerate(res["packages"], start=1):
+        new_code = f"P{new_plan_id}-{i}"
+        cur = conn.execute(
+            "INSERT INTO package(code, plan_id, status) VALUES (?,?,?)",
+            (new_code, new_plan_id, "sent")
+        )
+        pkg_id = cur.lastrowid
+        for _ in p_sizes:
+            f = files[idx]
+            idx += 1
+            conn.execute(
+                "INSERT INTO package_item(package_id, file_id, position) VALUES (?,?,?)",
+                (pkg_id, f["id"], f["position"])
+            )
+        conn.execute(
+            "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, command_id)"
+            " VALUES (?,?,?,?,?,?,?)",
+            (now_iso(), author, "package", pkg_id, None, "sent", f"rebuild-{new_plan_id}")
+        )
+        created.append({"id": pkg_id, "code": new_code, "total_mb": sum(p_sizes)})
+
+    conn.execute(
+        "INSERT INTO event(moment, user_name, object_type, object_id, old_state, new_state, reason, command_id)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (now_iso(), author, "plan", new_plan_id, None, "sent",
+         f"пересборка после исключения файла id={exclude_file_id}", f"rebuild-{new_plan_id}")
+    )
+
+    conn.commit()
+    conn.close()
+    return {"newPlanId": new_plan_id, "packages": created}

@@ -305,3 +305,18 @@ document.getElementById("btn-next").onclick = () => {
 
 ping();
 loadCases();
+document.getElementById("btn-rebuild").onclick = async () => {
+  const planId = document.getElementById("rebuild-plan-id").value;
+  const fileId = document.getElementById("rebuild-file-id").value;
+  const msg = document.getElementById("rebuild-msg");
+  msg.textContent = "";
+  if (!planId || !fileId) { msg.textContent = "Укажи ID плана и ID файла"; return; }
+
+  const r = await fetch(`${API}/plans/${planId}/rebuild?exclude_file_id=${fileId}&author=coordinator`, {
+    method: "POST"
+  });
+  const text = await r.text();
+  if (!r.ok) { msg.textContent = "ОШИБКА: " + text; return; }
+  msg.textContent = "Пересобрано: " + text;
+  loadCases();
+};
