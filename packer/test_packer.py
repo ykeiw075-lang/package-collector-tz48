@@ -1,8 +1,4 @@
-import sys, os
-sys.path.insert(0, os.path.dirname(__file__))
-from packer import pack_v1
-
-
+from packer.packer import pack_v1, pack_v2
 def test_a():
     r = pack_v1([6, 7, 4, 3])
     assert r["ok"] is True, r
@@ -30,3 +26,13 @@ def test_over_limit():
 def test_single():
     r = pack_v1([7])
     assert r["sizes"] == [7]
+
+def test_v2_a():
+    r = pack_v2([6, 7, 4, 3])
+    assert r["ok"] is True
+    assert r["sizes"] == [10, 10]
+
+def test_v2_d():
+    r = pack_v2([4, 8, 6, 2, 7])
+    assert r["ok"] is True
+    assert r["sizes"] == [10, 10, 7]   
