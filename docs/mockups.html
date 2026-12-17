@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Карта переходов и макеты A, B, C</title>
+<style>
+body { font-family: system-ui, sans-serif; padding: 2rem; background: #f7f7f9; }
+h1 { font-size: 1.5rem; }
+h2 { margin-top: 2rem; font-size: 1.2rem; }
+.flow { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; margin: 1rem 0; }
+.box { background: #fff; border: 2px solid #37474f; border-radius: 6px; padding: .5rem .9rem; font-size: .9rem; }
+.arrow { font-size: 1.3rem; color: #546e7a; }
+.screens { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; }
+.mock { background: #fff; border: 2px solid #90a4ae; border-radius: 8px; padding: .8rem; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
+.mock h3 { margin: 0 0 .4rem; font-size: 1rem; color: #1a237e; }
+.mock p { margin: .2rem 0; font-size: .85rem; }
+.tag { display: inline-block; background: #e3f2fd; color: #0d47a1; padding: .1rem .4rem; border-radius: 4px; font-size: .75rem; margin-right: .3rem; }
+</style>
+</head>
+<body>
+<h1>Карта переходов и макеты главного процесса</h1>
+
+<h2>Карта переходов</h2>
+<div class="flow">
+  <div class="box">A1 Вложения</div><div class="arrow">→</div>
+  <div class="box">A2 Редактор порядка</div><div class="arrow">→</div>
+  <div class="box">A3 Сравнение упаковки</div><div class="arrow">→</div>
+  <div class="box">A4 Статус отправки</div>
+  <div class="arrow">→ POST /api/cases →</div>
+  <div class="box">B1 План передачи</div><div class="arrow">→</div>
+  <div class="box">B2 Разбор заявки</div><div class="arrow">→</div>
+  <div class="box">B3 Проверка и проведение (CSV, упаковка, Ф-06)</div><div class="arrow">→</div>
+  <div class="box">B4 История</div>
+  <div class="arrow">→</div>
+  <div class="box">C1 Входящие пакеты</div><div class="arrow">→</div>
+  <div class="box">C2 Сверка состава</div><div class="arrow">→</div>
+  <div class="box">C3 Отличия</div><div class="arrow">→</div>
+  <div class="box">C4 Итог приёма</div>
+</div>
+
+<h2>Макет A — Кабинет отправки (:3001)</h2>
+<div class="screens">
+  <div class="mock"><h3>A1 · Вложения</h3>
+    <p>Код отправки, адресат, список файлов (код + МБ), кнопка «+ Добавить файл».</p>
+    <p><span class="tag">действие</span> Отправить в B → POST /api/cases</p>
+  </div>
+  <div class="mock"><h3>A2 · Редактор порядка</h3>
+    <p>Кнопки ↑ ↓ переставляют файлы. Исходный порядок сохраняется в позиции.</p>
+  </div>
+  <div class="mock"><h3>A3 · Сравнение упаковки</h3>
+    <p>Два столбца: V1 (последний пакет) и V2 (первый подходящий). Показывает число пакетов и изменившиеся файлы.</p>
+  </div>
+  <div class="mock"><h3>A4 · Статус отправки</h3>
+    <p>Сводка: доставлено / в ожидании / исключено, активные пакеты, свободно МБ.</p>
+  </div>
+</div>
+
+<h2>Макет B — Упаковка (:3002)</h2>
+<div class="screens">
+  <div class="mock"><h3>B1 · План передачи</h3>
+    <p>Фильтр по отправке/статусу, сброс, счётчик совпадений, таблица дел, пагинация по 20.</p>
+  </div>
+  <div class="mock"><h3>B2 · Разбор заявки</h3>
+    <p>Карточка дела: пакеты с полосой заполнения, список файлов, остаток МБ. Кнопки перехода в B3/B4.</p>
+  </div>
+  <div class="mock"><h3>B3 · Проверка и проведение</h3>
+    <p>1) Создать/изменить отправку; 2) Импорт CSV (предпросмотр → подтверждение Координатором); 3) Расчёт и проведение упаковки; 4) Ф-06 Исключить файл и пересобрать.</p>
+  </div>
+  <div class="mock"><h3>B4 · История</h3>
+    <p>Список событий выбранного объекта; клик по событию раскрывает JSON-основание.</p>
+    <p>+ нижняя панель диагностики и выгрузка report.csv.</p>
+  </div>
+</div>
+
+<h2>Макет C — Приёмный терминал (:3003)</h2>
+<div class="screens">
+  <div class="mock"><h3>C1 · Входящие пакеты</h3>
+    <p>Список пакетов: ID, код, статус, число файлов, МБ.</p>
+  </div>
+  <div class="mock"><h3>C2 · Сверка состава</h3>
+    <p>Ожидаемый состав (из B) vs фактические коды и размеры. Кнопки «Принять» и «Отправить отрицательную квитанцию».</p>
+  </div>
+  <div class="mock"><h3>C3 · Повторный запрос</h3>
+    <p>Список отличий по текущему пакету: не хватает / неверный размер / лишние коды.</p>
+  </div>
+  <div class="mock"><h3>C4 · Итог приёма</h3>
+    <p>Доставленные файлы и объём без двойного учёта подтверждений.</p>
+  </div>
+</div>
+</body>
+</html>

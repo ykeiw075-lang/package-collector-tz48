@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Диаграмма классов — Сборщик пакетов</title>
+<style>
+body { font-family: system-ui, sans-serif; padding: 2rem; background: #f7f7f9; }
+h1 { font-size: 1.5rem; }
+.row { display: flex; flex-wrap: wrap; gap: 1.2rem; margin-bottom: 1.5rem; }
+.cls { background: #fff; border: 2px solid #455a64; border-radius: 8px; min-width: 260px; box-shadow: 0 2px 4px rgba(0,0,0,.08); }
+.cls header { background: #eceff1; padding: .5rem .8rem; font-weight: bold; border-bottom: 1px solid #cfd8dc; }
+.cls ul { margin: 0; padding: .5rem .8rem .5rem 1.6rem; font-size: .85rem; font-family: monospace; }
+.cls li { margin: .15rem 0; }
+.arrow { font-size: 1.4rem; align-self: center; color: #607d8b; }
+.note { font-size: .85rem; color: #555; margin-top: 1rem; }
+</style>
+</head>
+<body>
+<h1>Диаграмма классов (предметная модель и сервисы)</h1>
+
+<div class="row">
+  <div class="cls">
+    <header>Shipment (Отправка)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ code: str (unique)</li>
+      <li>+ recipient: str</li>
+      <li>+ createdAt: datetime</li>
+    </ul>
+  </div>
+  <div class="arrow">1..* →</div>
+  <div class="cls">
+    <header>File (Файл)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ shipmentId: int</li>
+      <li>+ code: str (unique в отправке)</li>
+      <li>+ sizeMb: int (&gt;0)</li>
+      <li>+ position: int</li>
+    </ul>
+  </div>
+</div>
+
+<div class="row">
+  <div class="cls">
+    <header>Shipment</header>
+    <ul><li>+ plans: Plan[]</li></ul>
+  </div>
+  <div class="arrow">1..* →</div>
+  <div class="cls">
+    <header>Plan (Редакция плана)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ shipmentId: int</li>
+      <li>+ number: int</li>
+      <li>+ state: prepared|sent|confirmed|cancelled</li>
+      <li>+ algorithm: v1|v2</li>
+    </ul>
+  </div>
+  <div class="arrow">1..* →</div>
+  <div class="cls">
+    <header>Package (Пакет)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ code: str (unique)</li>
+      <li>+ planId: int</li>
+      <li>+ status: prepared|sent|confirmed|cancelled</li>
+    </ul>
+  </div>
+</div>
+
+<div class="row">
+  <div class="cls">
+    <header>Package</header>
+    <ul><li>+ items: PackageItem[]</li></ul>
+  </div>
+  <div class="arrow">1..* →</div>
+  <div class="cls">
+    <header>PackageItem (Состав)</header>
+    <ul>
+      <li>+ packageId: int</li>
+      <li>+ fileId: int</li>
+      <li>+ position: int</li>
+    </ul>
+  </div>
+  <div class="arrow">→ 1</div>
+  <div class="cls">
+    <header>File</header>
+    <ul><li>+ sizeMb: int</li></ul>
+  </div>
+</div>
+
+<div class="row">
+  <div class="cls">
+    <header>Package</header>
+    <ul><li>+ receipts: Receipt[]</li></ul>
+  </div>
+  <div class="arrow">1..* →</div>
+  <div class="cls">
+    <header>Receipt (Квитанция)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ packageId: int</li>
+      <li>+ moment: datetime</li>
+      <li>+ result: ok|fail</li>
+      <li>+ reason: str?</li>
+    </ul>
+  </div>
+</div>
+
+<div class="row">
+  <div class="cls">
+    <header>EventRecord (История)</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ moment: datetime</li>
+      <li>+ userName: str</li>
+      <li>+ objectType: str</li>
+      <li>+ objectId: int</li>
+      <li>+ oldState: str?</li>
+      <li>+ newState: str?</li>
+      <li>+ reason: str?</li>
+      <li>+ commandId: str?</li>
+    </ul>
+  </div>
+  <div class="cls">
+    <header>CommandRecord</header>
+    <ul>
+      <li>+ id: str (commandId)</li>
+      <li>+ kind: str</li>
+      <li>+ payload: json</li>
+      <li>+ result: json</li>
+    </ul>
+  </div>
+  <div class="cls">
+    <header>ImportLog</header>
+    <ul>
+      <li>+ id: int</li>
+      <li>+ filename: str</li>
+      <li>+ author: str</li>
+      <li>+ accepted: int</li>
+      <li>+ skipped: int</li>
+      <li>+ reason: str?</li>
+    </ul>
+  </div>
+</div>
+
+<h2>Сервисы и модули</h2>
+<div class="row">
+  <div class="cls">
+    <header>PackerModule (packer/packer.py)</header>
+    <ul>
+      <li>+ CAPACITY_MB = 10</li>
+      <li>+ pack_v1(sizes: list[int]) → PackResult</li>
+      <li>+ pack_v2(sizes: list[int]) → PackResult</li>
+    </ul>
+  </div>
+  <div class="cls">
+    <header>PackResult</header>
+    <ul>
+      <li>+ ok: bool</li>
+      <li>+ packages: list[list[int]]</li>
+      <li>+ sizes: list[int]</li>
+      <li>+ reason: str?</li>
+    </ul>
+  </div>
+  <div class="cls">
+    <header>ApiServer (FastAPI, server/main.py)</header>
+    <ul>
+      <li>+ /api/cases (POST, GET, PUT)</li>
+      <li>+ /api/packages, /items</li>
+      <li>+ /api/receipts</li>
+      <li>+ /api/plans/{id}/pack-preview|pack-apply|rebuild</li>
+      <li>+ /api/import-csv/{code}</li>
+      <li>+ /api/compare-sizes, /api/summary/{code}</li>
+      <li>+ /api/history/{type}/{id}, /api/diagnostic</li>
+    </ul>
+  </div>
+  <div class="cls">
+    <header>Clients A / B / C</header>
+    <ul>
+      <li>+ Client A (:3001) — отправитель</li>
+      <li>+ Client B (:3002) — упаковщик</li>
+      <li>+ Client C (:3003) — получатель</li>
+      <li>+ fetch → HTTP JSON API</li>
+    </ul>
+  </div>
+</div>
+
+<div class="note">
+  Клиенты не обращаются к БД напрямую. Только ApiServer читает/меняет SQLite (project.db).
+  Все значимые действия сохраняются в EventRecord; повтор команд защищён CommandRecord (commandId).
+</div>
+</body>
+</html>

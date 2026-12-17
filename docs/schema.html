@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Схема базы данных — Сборщик пакетов</title>
+<style>
+body { font-family: system-ui, sans-serif; padding: 2rem; background: #f7f7f9; color: #222; }
+h1 { font-size: 1.5rem; }
+.grid { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; }
+.entity { background: #fff; border: 2px solid #37474f; border-radius: 8px; padding: .8rem 1rem; min-width: 230px; box-shadow: 0 2px 4px rgba(0,0,0,.06); }
+.entity h2 { margin: 0 0 .5rem; font-size: 1rem; border-bottom: 1px solid #ccc; padding-bottom: .3rem; color: #1a237e; }
+.field { font-size: .82rem; margin: .15rem 0; font-family: monospace; }
+.pk { font-weight: bold; color: #b71c1c; }
+.fk { color: #0d47a1; }
+.rel { font-size: .9rem; background: #fff; border-left: 4px solid #4caf50; padding: .6rem 1rem; margin: .4rem 0; }
+.legend { margin-top: 1.5rem; font-size: .85rem; color: #555; }
+</style>
+</head>
+<body>
+<h1>Схема связей БД (ER) — проект «Сборщик пакетов с контролем доставки»</h1>
+
+<div class="grid">
+  <div class="entity">
+    <h2>shipment (Отправка)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field">code — UNIQUE (S1)</div>
+    <div class="field">date — ISO datetime</div>
+    <div class="field">recipient — адресат (U1)</div>
+    <div class="field">created_at</div>
+  </div>
+
+  <div class="entity">
+    <h2>file (Файл)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field fk">shipment_id — FK → shipment.id</div>
+    <div class="field">code (F1)</div>
+    <div class="field">size_mb — CHECK &gt; 0</div>
+    <div class="field">position — порядок</div>
+    <div class="field">UNIQUE(shipment_id, code)</div>
+  </div>
+
+  <div class="entity">
+    <h2>plan (План / редакция)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field fk">shipment_id — FK → shipment.id</div>
+    <div class="field">number (1, 2...)</div>
+    <div class="field">state (prepared/sent/confirmed/cancelled)</div>
+    <div class="field">algorithm ('v1' / 'v2')</div>
+  </div>
+
+  <div class="entity">
+    <h2>package (Пакет)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field">code — UNIQUE (P1-1, P2-1)</div>
+    <div class="field fk">plan_id — FK → plan.id</div>
+    <div class="field">status (prepared/sent/confirmed/cancelled)</div>
+    <div class="field">created_at</div>
+  </div>
+
+  <div class="entity">
+    <h2>package_item (Состав)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field fk">package_id — FK → package.id</div>
+    <div class="field fk">file_id — FK → file.id</div>
+    <div class="field">position</div>
+    <div class="field">UNIQUE(package_id, file_id)</div>
+  </div>
+
+  <div class="entity">
+    <h2>receipt (Квитанция)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field fk">package_id — FK → package.id</div>
+    <div class="field">moment — ISO datetime</div>
+    <div class="field">result — CHECK ('ok','fail')</div>
+    <div class="field">reason — причина отказа</div>
+  </div>
+
+  <div class="entity">
+    <h2>event (История событий)</h2>
+    <div class="field pk">id — PK (номер события)</div>
+    <div class="field">moment, user_name</div>
+    <div class="field">object_type + object_id (полиморфная ссылка)</div>
+    <div class="field">old_state → new_state</div>
+    <div class="field">reason, command_id</div>
+  </div>
+
+  <div class="entity">
+    <h2>command (Команды)</h2>
+    <div class="field pk">id — PK (command_id от клиента)</div>
+    <div class="field">kind, payload, result</div>
+    <div class="field">created_at</div>
+  </div>
+
+  <div class="entity">
+    <h2>import_log (Журнал CSV)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field">filename, author</div>
+    <div class="field">accepted, skipped</div>
+    <div class="field">reason, moment</div>
+  </div>
+
+  <div class="entity">
+    <h2>excluded_file (V2 исключённые)</h2>
+    <div class="field pk">id — PK</div>
+    <div class="field fk">file_id — FK → file.id</div>
+    <div class="field">reason, excluded_at</div>
+  </div>
+</div>
+
+<h2>Связи и кратности</h2>
+<div class="rel"><b>shipment 1 ──&lt; N file</b> — одна отправка содержит много файлов (уникальный код файла внутри отправки).</div>
+<div class="rel"><b>shipment 1 ──&lt; N plan</b> — у отправки может быть несколько редакций плана (V1, затем пересборка V2).</div>
+<div class="rel"><b>plan 1 ──&lt; N package</b> — план состоит из одного или нескольких пакетов.</div>
+<div class="rel"><b>package 1 ──&lt; N package_item N ──&gt; 1 file</b> — состав пакета связывает пакет и файлы (M:N через package_item; файл входит в один действующий пакет).</div>
+<div class="rel"><b>package 1 ──&lt; N receipt</b> — по пакету может быть несколько квитанций (попытки/отказы).</div>
+<div class="rel"><b>event</b> — ссылается на объект через пару (object_type, object_id): shipment / plan / package.</div>
+<div class="rel"><b>command 1 ── 1 result</b> — по command_id хранится ответ для идемпотентного повтора.</div>
+<div class="rel"><b>file 1 ──&lt; N excluded_file</b> — исключённые файлы сохраняют причину и время (V2).</div>
+
+<div class="legend">
+  PK — первичный ключ, FK — внешний ключ, UNIQUE — уникальное ограничение, CHECK — проверка допустимого значения.
+</div>
+</body>
+</html>
